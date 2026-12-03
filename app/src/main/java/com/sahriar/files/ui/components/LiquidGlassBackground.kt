@@ -9,15 +9,23 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.unit.dp
+import com.sahriar.files.ui.theme.GlassAccent
+import com.sahriar.files.ui.theme.GlassBackground
+import com.sahriar.files.ui.theme.GlassPrimary
+import com.sahriar.files.ui.theme.GlassSecondary
+import com.sahriar.files.ui.theme.GlassTertiary
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -30,7 +38,7 @@ fun LiquidGlassBackground(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "glass-bg")
     val drift by transition.animateFloat(
         initialValue = 0f,
-        targetValue = (2f * Math.PI).toFloat(),
+        targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 24_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
@@ -38,45 +46,70 @@ fun LiquidGlassBackground(modifier: Modifier = Modifier) {
         label = "drift"
     )
 
-    val orb = @Composable { color: Color, radius: Float, cx: Float, cy: Float, phase: Float ->
-        val x = cx + 0.08f * cos(drift + phase)
-        val y = cy + 0.08f * sin(drift + phase)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .blur(90.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .offset(x = (x * 1000).dp, y = (y * 1000).dp)
-                    .size(radius.dp)
-                    .background(color.copy(alpha = 0.55f), CircleShape)
-            )
-        }
-    }
-
     Box(modifier = modifier.fillMaxSize().background(GlassBackground)) {
-        orb(GlassPrimary.copy(alpha = 0.6f), 280f, 0.1f, 0.1f, 0f)
-        orb(GlassTertiary.copy(alpha = 0.5f), 240f, 0.85f, 0.2f, 1.2f)
-        orb(GlassSecondary.copy(alpha = 0.45f), 260f, 0.4f, 0.85f, 2.4f)
-        orb(GlassAccent.copy(alpha = 0.35f), 200f, 0.75f, 0.8f, 3.8f)
-        // Soft vignette so content stays readable
+        GlassOrb(
+            color = GlassPrimary.copy(alpha = 0.50f),
+            sizeDp = 300.dp,
+            alignment = Alignment.TopStart,
+            driftX = 36f * cos(drift),
+            driftY = 28f * sin(drift)
+        )
+        GlassOrb(
+            color = GlassTertiary.copy(alpha = 0.40f),
+            sizeDp = 260.dp,
+            alignment = Alignment.TopEnd,
+            driftX = 30f * cos(drift + 1.1f),
+            driftY = 24f * sin(drift + 1.1f)
+        )
+        GlassOrb(
+            color = GlassSecondary.copy(alpha = 0.35f),
+            sizeDp = 280.dp,
+            alignment = Alignment.BottomStart,
+            driftX = 32f * cos(drift + 2.2f),
+            driftY = 26f * sin(drift + 2.2f)
+        )
+        GlassOrb(
+            color = GlassAccent.copy(alpha = 0.28f),
+            sizeDp = 220.dp,
+            alignment = Alignment.BottomEnd,
+            driftX = 28f * cos(drift + 3.3f),
+            driftY = 22f * sin(drift + 3.3f)
+        )
+        // Soft vignette so foreground content stays readable
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            Color(0x33101838),
-                            Color(0xCC0B1020)
-                        ),
-                        center = Offset(0.5f, 0.45f),
-                        tileMode = TileMode.Clamp
+                            Color(0x00101838),
+                            Color(0x990B1020)
+                        )
                     )
                 )
         )
     }
 }
 
-private val Any.dp: androidx.compose.ui.unit.Dp
-    get() = androidx.compose.ui.unit.Dp(0f)
+@Composable
+private fun GlassOrb(
+    color: Color,
+    sizeDp: androidx.compose.ui.unit.Dp,
+    alignment: Alignment,
+    driftX: Float,
+    driftY: Float
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .blur(70.dp),
+        contentAlignment = alignment
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = driftX.dp, y = driftY.dp)
+                .size(sizeDp)
+                .background(color, CircleShape)
+        )
+    }
+}
