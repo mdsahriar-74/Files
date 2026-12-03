@@ -24,7 +24,7 @@ class FileRepository {
 
     fun canRead(dir: File): Boolean = dir.exists() && dir.isDirectory && dir.canRead()
 
-    fun isRoot(dir: File): Boolean = dir.absolutePath == storageRootPath()
+    fun isRoot(dir: File): Boolean = dir.absolutePath == "/storage/emulated/0"
 
     fun parentOf(dir: File): File? = dir.parentFile
 
@@ -37,18 +37,27 @@ class FileRepository {
         return if (file.isDirectory) file.deleteRecursively() else file.delete()
     }
 
-    fun defaultDirectory(): File =
-        Environment.getExternalStorageDirectory()
-
-    private fun storageRootPath(): String = "/storage/emulated/0"
+    fun defaultDirectory(): File = Environment.getExternalStorageDirectory()
 
     private fun sort(files: List<File>, sortMode: SortMode): List<FileItem> {
         val mapped = files.map { it.toFileItem() }
-        return when (sortMode), {
-            SortMode.NAME_ASC -> mapped.sortedWith(compareByDescending<FileItem> { it.isFolder }.thenBy { it.name.lowercase() })
-            SortMode.NAME_DESC -> mapped.sortedWith(compareByDescending<FileItem> { it.isFolder }.thenByDescending { it.name.lowercase() })
-            SortMode.SIZE_DESC -> mapped.sortedWith(compareByDescending<FileItem> { it.isFolder }.thenByDescending { it.sizeBytes })
-            SortMode.DATE_DESC -> mapped.sortedWith(compareByDescending<FileItem> { it.isFolder }.thenByDescending { it.lastModified })
+        return when (sortMode) {
+            SortMode.NAME_ASC -> mapped.sortedWith(
+                compareByDescending<FileItem> { it.isFolder }
+                    .thenBy { it.name.lowercase() }
+            )
+            SortMode.NAME_DESC -> mapped.sortedWith(
+                compareByDescending<FileItem> { it.isFolder }
+                    .thenByDescending { it.name.lowercase() }
+            )
+            SortMode.SIZE_DESC -> mapped.sortedWith(
+                compareByDescending<FileItem> { it.isFolder }
+                    .thenByDescending { it.sizeBytes }
+            )
+            SortMode.DATE_DESC -> mapped.sortedWith(
+                compareByDescending<FileItem> { it.isFolder }
+                    .thenByDescending { it.lastModified }
+            )
         }
     }
 }
