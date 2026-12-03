@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Files</string>
+    <string name="navigate_up">Navigate up</string>
+    <string name="search">Search</string>
+    <string name="sort">Sort</string>
+    <string name="folder_empty">Folder is empty</string>
+    <string name="no_matches">No matching files</string>
+</resources>
