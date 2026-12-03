@@ -3,12 +3,9 @@ package com.mdsahriar.files.ui.screens
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +20,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
@@ -37,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,8 +43,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
@@ -67,7 +67,6 @@ import com.mdsahriar.files.ui.theme.TextSecondary
 import com.mdsahriar.files.ui.theme.TextTertiary
 import com.mdsahriar.files.util.formatDate
 import com.mdsahriar.files.util.formatFileSize
-import kotlin.io.path.OnErrorResult
 
 /** The main Files browser screen with Liquid Glass UI. */
 @Composable
@@ -78,9 +77,9 @@ fun FilesApp() {
     var breadcrumbs by remember { mutableStateOf<List<Breadcrumb>>(emptyList()) }
     var sortOrder by remember { mutableStateOf(SortOrder.NAME) }
     var searchQuery by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
 
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
 
     // Restore a previously granted root on launch.
     LaunchedEffect(Unit) {
@@ -88,18 +87,17 @@ fun FilesApp() {
         if (restored != null) {
             rootFolder = restored
             currentFolder = restored
-        } else {
-            loading = false
         }
     }
 
     // Reload whenever the folder, sort order or search changes.
     LaunchedEffect(currentFolder, sortOrder, searchQuery) {
         val folder = currentFolder ?: return@LaunchedEffect
+        val root = rootFolder ?: return@LaunchedEffect
         loading = true
         entries = FilesRepository.listFiles(folder, sortOrder)
             .filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
-        breadcrumbs = FilesRepository.breadcrumbs(rootFolder!!, folder)
+        breadcrumbs = FilesRepository.breadcrumbs(root, folder)
         loading = false
     }
 
@@ -107,10 +105,12 @@ fun FilesApp() {
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
             val folder = DocumentFile.fromTreeUri(context, uri)
             rootFolder = folder
             currentFolder = folder
@@ -174,7 +174,9 @@ fun FilesApp() {
                             placeholder = {
                                 Text("Search files…", style = MaterialTheme.typography.bodyMedium)
                             },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextTertiary) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Search, contentDescription = null, tint = TextTertiary)
+                            },
                             singleLine = true,
                             shape = RoundedCornerShape(50),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -194,7 +196,6 @@ fun FilesApp() {
                 }
             }
 
-            // Breadcrumbs or the empty grant prompt
             if (currentFolder != null) {
                 BreadcrumbsRow(
                     breadcrumbs = breadcrumbs,
@@ -220,7 +221,10 @@ fun FilesApp() {
                                 runCatching {
                                     context.startActivity(
                                         Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(entry.uri, context.contentResolver.getType(entry.uri))
+                                            setDataAndType(
+                                                entry.uri,
+                                                context.contentResolver.getType(entry.uri)
+                                            )
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
                                     )
@@ -267,7 +271,7 @@ private fun SortBar(sortOrder: SortOrder, onSortChange: (SortOrder) -> Unit) {
 @Composable
 private fun SortChip(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -307,30 +311,29 @@ private fun SortChip(
 
 @Composable
 private fun BreadcrumbsRow(breadcrumbs: List<Breadcrumb>, onCrumbClick: (Breadcrumb) -> Unit) {
-    LazyColumn(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        items(breadcrumbs, key = { it.uri.toString() }) { crumb ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (breadcrumbs.indexOf(crumb) > 0) {
-                    Text("›", color = TextTertiary, style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(
-                    text = crumb.name,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (crumb == breadcrumbs.last()) AccentBlue else TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onCrumbClick(crumb) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
+        breadcrumbs.forEachIndexed { index, crumb ->
+            if (index > 0) {
+                Text("›", color = TextTertiary, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.width(6.dp))
             }
+            Text(
+                text = crumb.name,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (index == breadcrumbs.lastIndex) AccentBlue else TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onCrumbClick(crumb) }
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -393,13 +396,12 @@ private fun FileCard(entry: FileEntry, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val meta = buildString {
-                    if (entry.isDirectory) append("Folder")
-                    else {
-                        append(formatFileSize(entry.size))
-                        append("  •  ")
-                    }
-                    formatDate(entry.lastModified).let { if (it.isNotBlank()) append(it) }
+                val date = formatDate(entry.lastModified)
+                val meta = when {
+                    entry.isDirectory && date.isNotBlank() -> "Folder • $date"
+                    entry.isDirectory -> "Folder"
+                    date.isNotBlank() -> "${formatFileSize(entry.size)} • $date"
+                    else -> formatFileSize(entry.size)
                 }
                 if (meta.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
@@ -441,7 +443,7 @@ private fun EmptyGrantPrompt(onPick: () -> Unit) {
                     "Files uses Android's storage picker to grant access safely. Your choice is remembered for next time.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(20.dp))
                 GlassChip(
@@ -450,7 +452,11 @@ private fun EmptyGrantPrompt(onPick: () -> Unit) {
                         .clickable(onClick = onPick)
                         .padding(horizontal = 26.dp, vertical = 12.dp)
                 ) {
-                    Text("Open folder picker", style = MaterialTheme.typography.labelLarge, color = AccentCyan)
+                    Text(
+                        "Open folder picker",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AccentCyan
+                    )
                 }
             }
         }
@@ -470,7 +476,7 @@ private fun EmptyState(hasQuery: Boolean) {
                 text = if (hasQuery) "No files match your search" else "This folder is empty",
                 style = MaterialTheme.typography.bodyLarge,
                 color = TextSecondary,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(24.dp)
             )
         }
