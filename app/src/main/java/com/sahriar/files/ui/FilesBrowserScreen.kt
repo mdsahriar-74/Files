@@ -3,25 +3,21 @@ package com.sahriar.files.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,15 +35,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sahriar.files.domain.SortMode
 import com.sahriar.files.ui.components.FileRow
 import com.sahriar.files.ui.components.GlassCard
 import com.sahriar.files.ui.theme.GlassOnSurfaceDim
-import androidx.lifecycle.viewmodel.compose.viewModel
+import java.io.File
+
+private val onSurfaceColor = Color(0xFFE7ECFF)
+private val primaryColor = Color(0xFF7FA8FF)
+private val errorColor = Color(0xFFFF7B8A)
 
 /**
  * Main browser screen with the Liquid Glass look.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilesBrowserScreen(
     viewModel: FilesViewModel = viewModel()
@@ -84,13 +86,13 @@ fun FilesBrowserScreen(
                     Text(
                         text = state.currentDir.name.ifEmpty { "Internal storage" },
                         style = MaterialTheme.typography.titleLarge,
-                        color = Color(0xFFE7ECFF),
+                        color = onSurfaceColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = state.currentDir.absolutePath,
-                        style = APK_Breadcrumbs(),
+                        style = MaterialTheme.typography.labelSmall,
                         color = GlassOnSurfaceDim,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -103,12 +105,34 @@ fun FilesBrowserScreen(
                         tint = GlassOnSurfaceDim
                     )
                 }
-                IconButton(onClick = { showSortMenu = true }) {
-                    Icon(
-                        iconVector = Icons.Filled.Sort,
-                        contentDescription = "Sort",
-                        tint = GlassOnSurfaceDim
-                    )
+                Box {
+                    IconButton(onClick = { showSortMenu = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Sort,
+                            contentDescription = "Sort",
+                            tint = GlassOnSurfaceDim
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false }
+                    ) {
+                        val options = listOf(
+                            "Name (A-Z)" to SortMode.NAME_ASC,
+                            "Name (Z-A)" to SortMode.NAME_DESC,
+                            "Largest first" to SortMode.SIZE_DESC,
+                            "Newest first" to SortMode.DATE_DESC
+                        )
+                        options.forEach { (label, mode) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    viewModel.setSortMode(mode)
+                                    showSortMenu = false
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -126,10 +150,12 @@ fun FilesBrowserScreen(
                     placeholder = { Text("Search current folder") },
                     singleLine = true,
                     colors = TextFieldDefaults.colors(
-                        focusedTextColor = Color(0xFFE7ECFF),
-                        unfocusedTextColor = Color(0xFFE7ECFF),
+                        focusedTextColor = onSurfaceColor,
+                        unfocusedTextColor = onSurfaceColor,
                         focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
                     ),
                     trailingIcon = {
                         if (state.query.isNotEmpty()) {
@@ -147,46 +173,57 @@ fun FilesBrowserScreen(
             }
         }
 
-        if (state.isLoading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Color(0xFF7FA8FF))
+        when {
+            state.isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = primaryColor)
+                }
             }
-        } else if (state.error != null) {
-            Box(modifier = GlassErrorBox(), contentAlignment = Alignment.Center) {
-                Text(text = state.error!!, color = Color(0xFFFF7B8A))
+            state.error != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = state.error ?: "", color = errorColor)
+                }
             }
-        } else if (state.visibleItems.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = if (state.query.isBlank()) "Folder is empty" else "No matching files",
-                    color = GlassOnSurfaceDim
-                )
-            }
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues_bottom()
-            ) {
-                items(state.visibleItems) { item ->
-                    FileRow(
-                        file = item,
-                        onClick = {
-                            val target = java.io.File(item.path)
-                            if (item.isFolder) viewModel.open(target)
-                            // TODO: open file with an ACTION_VIEW intent
-                        },
-                        onLongPress = {
-                            // TODO: multi-select / context actions
-                        }
+            state.visibleItems.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (state.query.isBlank()) "Folder is empty" else "No matching files",
+                        color = GlassOnSurfaceDim
                     )
+                }
+            }
+            else -> {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(state.visibleItems, key = { it.path }) { item ->
+                        FileRow(
+                            file = item,
+                            onClick = {
+                                if (item.isFolder) viewModel.open(File(item.path))
+                            },
+                            onLongPress = { /* selection actions come later */ }
+                        )
+                    }
                 }
             }
         }
     }
 }
-
-private fun APK_Breadcrumbs() = MaterialTheme.typography.labelSmall
-
-private fun GlassErrorBox(): Modifier = Modifier.fillMaxSize()
-
-private fun PaddingValues_bottom() = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
