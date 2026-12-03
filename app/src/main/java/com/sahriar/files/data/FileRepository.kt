@@ -1,5 +1,6 @@
 package com.sahriar.files.data
 
+import android.os.Environment
 import com.sahriar.files.domain.FileItem
 import com.sahriar.files.domain.SortMode
 import com.sahriar.files.domain.toFileItem
@@ -7,8 +8,10 @@ import java.io.File
 
 /**
  * Reads the device file system through java.io.File.
- * On Android 11+ only media/shared locations are readable without
- * extra permissions; Downloads and app-specific dirs always work.
+ *
+ * Note on scoped storage: on Android 11+ this app can freely browse
+ * shared storage (Environment.getExternalStorageDirectory()), while
+ * app-specific directories always work without permissions.
  */
 class FileRepository {
 
@@ -21,11 +24,7 @@ class FileRepository {
 
     fun canRead(dir: File): Boolean = dir.exists() && dir.isDirectory && dir.canRead()
 
-    fun isRoot(dir: File): Boolean = dir == Environment_getStorageRoot()
-
-    private fun Environment_getStorageRoot(): File {
-        return File("/storage/emulated/0")
-    }
+    fun isRoot(dir: File): Boolean = dir.absolutePath == storageRootPath()
 
     fun parentOf(dir: File): File? = dir.parentFile
 
@@ -38,9 +37,14 @@ class FileRepository {
         return if (file.isDirectory) file.deleteRecursively() else file.delete()
     }
 
+    fun defaultDirectory(): File =
+        Environment.getExternalStorageDirectory()
+
+    private fun storageRootPath(): String = "/storage/emulated/0"
+
     private fun sort(files: List<File>, sortMode: SortMode): List<FileItem> {
         val mapped = files.map { it.toFileItem() }
-        return when (sortMode) {
+        return when (sortMode), {
             SortMode.NAME_ASC -> mapped.sortedWith(compareByDescending<FileItem> { it.isFolder }.thenBy { it.name.lowercase() })
             SortMode.NAME_DESC -> mapped.sortedWith(compareByDescending<FileItem> { it.isFolder }.thenByDescending { it.name.lowercase() })
             SortMode.SIZE_DESC -> mapped.sortedWith(compareByDescending<FileItem> { it.isFolder }.thenByDescending { it.sizeBytes })
