@@ -121,7 +121,7 @@ class FileBrowserViewModel : ViewModel() {
         }
         ioOperation {
             val source = File(path)
-            val val target = File(source.parentFile, newName)
+            val target = File(source.parentFile, newName)
             when {
                 target.exists() -> "\"$newName\" already exists"
                 source.renameTo(target) -> null
